@@ -2145,6 +2145,8 @@ Options supported when reading CSV files.
 | Field            |  Required   |    Type     |Description  |
 | ---------------- | ----------- | ----------- | ----------- |
 | ignoreNodes      |     N       |  Array      | A list of node names to ignore while loading the XLSX document. Improves performance in some situations. <br/> Available: `sheetPr`, `dimension`, `sheetViews `, `sheetFormatPr`, `cols `, `sheetData`, `autoFilter `, `mergeCells `, `rowBreaks`, `hyperlinks `, `pageMargins`, `dataValidations`, `pageSetup`, `headerFooter `, `printOptions `, `picture`, `drawing`, `sheetProtection`, `tableParts `, `conditionalFormatting`, `extLst`,|
+| maxUncompressedSize |  N      |  Number     | Most bytes to inflate from the zip, across the entries that are read. Protects against zip bombs. Default `536870912` (512 MiB); pass `Infinity` for no limit. |
+| maxEntries       |     N       |  Number     | Most entries the zip may contain. Default `100000`. |
 
 ```javascript
 // read from a file
@@ -2276,6 +2278,7 @@ Options supported when writing to a CSV file.
 | dateUTC          |     N       |  Boolean    | Specify whether ExcelJS uses `dayjs.utc ()` to convert time zone for parsing dates. |
 | encoding         |     N       |  String     | Specify file encoding format. (Only applies to `.writeFile`.) |
 | includeEmptyRows |     N       |  Boolean    | Specifies whether empty rows can be written. |
+| escapeFormulae   |     N       |  Boolean    | Prefix text values starting with `=`, `+`, `-`, `@`, tab or carriage return with `'` so spreadsheet apps don't run them as formulas (CSV injection). Default `false`. |
 | map              |     N       |  Function   | Custom Array.prototype.map() callback function for processing row values. |
 | sheetName        |     N       |  String     | Specify worksheet name. |
 | sheetId          |     N       |  Number     | Specify worksheet ID. |

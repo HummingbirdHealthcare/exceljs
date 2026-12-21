@@ -1462,6 +1462,17 @@ export interface XlsxReadOptions {
 	 * The list of XML node names to ignore while parsing an XLSX file
 	 */
 	ignoreNodes: string[];
+
+	/**
+	 * Most bytes load() will inflate from the zip, across all entries it reads.
+	 * Defaults to 512 MiB. Pass Infinity for no limit.
+	 */
+	maxUncompressedSize: number;
+
+	/**
+	 * Most entries the zip may contain. Defaults to 100000.
+	 */
+	maxEntries: number;
 }
 
 export interface XlsxWriteOptions extends stream.xlsx.WorkbookWriterOptions {
@@ -1578,6 +1589,12 @@ export interface CsvWriteOptions {
 	map(value: any, index: number): any;
 	includeEmptyRows: boolean;
 	formatterOptions: Partial<FastCsvFormatterOptionsArgs>;
+	/**
+	 * Prefix text values starting with =, +, -, @, tab or carriage return with
+	 * a single quote, so spreadsheet apps don't run them as formulas
+	 * (CSV injection). Defaults to false.
+	 */
+	escapeFormulae: boolean;
 }
 
 export interface Csv {

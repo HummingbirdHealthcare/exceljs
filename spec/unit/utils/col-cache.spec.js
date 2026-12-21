@@ -239,4 +239,11 @@ describe('colCache', () => {
       right: 2,
     });
   });
+
+  it('rejects rows beyond the Excel limit', () => {
+    expect(colCache.decodeAddress('A1048576').row).to.equal(1048576);
+    expect(() => colCache.decodeAddress('A1048577')).to.throw(Error, /Out of bounds/);
+    // "83333-3333" used to be read as row 833333333
+    expect(() => colCache.decodeEx('A2:83333-3333')).to.throw(Error, /Out of bounds/);
+  });
 });
