@@ -149,4 +149,35 @@ describe('DefinedNames', () => {
       {name: 'range', ranges: ['Sheet3!$A$2:$F$2228']},
     ]);
   });
+
+  it('does not touch Object.prototype for names or sheets called __proto__', () => {
+    const dn = new DefinedNames();
+    dn.model = [
+      {name: '__proto__', ranges: ['\'__proto__\'!$A$1']},
+      {name: 'constructor', ranges: ['\'constructor\'!$A$2']},
+    ];
+    expect({}[1]).to.be.undefined();
+    expect({}[2]).to.be.undefined();
+    expect(dn.model.map(definedName => definedName.name)).to.deep.equal([
+      '__proto__',
+      'constructor',
+    ]);
+    expect(dn.getNames('\'__proto__\'!A1')).to.deep.equal(['__proto__']);
+  });
+
+  it('rejects defined names that cover too many cells', () => {
+    const dn = new DefinedNames();
+    expect(() => {
+      dn.model = [{name: 'all', ranges: ['Sheet1!$A$1:$XFD$1048576']}];
+    }).to.throw(Error, /limit/);
+    expect(() => {
+      dn.add('Sheet1!$A$1:$XFD$1048576', 'all');
+    }).to.throw(Error, /limit/);
+  });
+
+  it('still accepts a whole-column defined name', () => {
+    const dn = new DefinedNames();
+    dn.model = [{name: 'column', ranges: ['Sheet1!$A$1:$A$1048576']}];
+    expect(dn.getNames('Sheet1!A1048576')).to.deep.equal(['column']);
+  });
 });

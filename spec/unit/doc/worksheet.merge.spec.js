@@ -2,6 +2,7 @@ const testUtils = require('../../utils/index');
 
 const Excel = verquire('exceljs');
 const Dimensions = verquire('doc/range');
+const Worksheet = verquire('doc/worksheet');
 
 describe('Worksheet', () => {
   describe('Merge Cells', () => {
@@ -243,6 +244,71 @@ describe('Worksheet', () => {
       }
       expect(nNumberVals).to.deep.equal(1);
       expect(nMergeVals).to.deep.equal(3);
+    });
+  });
+
+  describe('Merge limits', () => {
+    it('rejects a merge that would allocate too many cells', () => {
+      const ws = new Excel.Workbook().addWorksheet('blort');
+      expect(() => {
+        ws.mergeCells('A1:XFD1048576');
+      }).to.throw(Error, /limit/);
+      expect(ws.hasMerges).to.be.false();
+    });
+
+    it('counts merges together towards the limit', () => {
+      const ws = new Excel.Workbook().addWorksheet('blort');
+      const max = Worksheet.MAX_MERGED_CELLS;
+      try {
+        Worksheet.MAX_MERGED_CELLS = 10;
+        ws.mergeCells('A1:A5');
+        ws.mergeCells('B1:B5');
+        expect(() => {
+          ws.mergeCells('C1:C2');
+        }).to.throw(Error, /limit/);
+        // unmerging frees up the budget again
+        ws.unMergeCells('A1');
+        ws.mergeCells('C1:C2');
+      } finally {
+        Worksheet.MAX_MERGED_CELLS = max;
+      }
+    });
+
+    it('rejects a merge outside the Excel grid', () => {
+      const ws = new Excel.Workbook().addWorksheet('blort');
+      expect(() => {
+        ws.mergeCells(1, 1, 1048577, 1);
+      }).to.throw(Error, /Out of bounds/);
+    });
+
+    it('leaves cells alone when a merge overlaps an existing one', () => {
+      const ws = new Excel.Workbook().addWorksheet('blort');
+      ws.getCell('A1').value = 'a';
+      ws.getCell('C3').value = 'c';
+      ws.mergeCells('C3:D4');
+      expect(() => {
+        ws.mergeCells('A1:C3');
+      }).to.throw(Error, 'Cannot merge already merged cells');
+      expect(ws.getCell('B2').isMerged).to.be.false();
+      expect(ws.getCell('A2').isMerged).to.be.false();
+      expect(ws.getCell('A1').value).to.equal('a');
+    });
+
+    it('detects overlap with a single-cell merge', () => {
+      const ws = new Excel.Workbook().addWorksheet('blort');
+      ws.mergeCells('B2:B2');
+      expect(() => {
+        ws.mergeCells('A1:C3');
+      }).to.throw(Error, 'Cannot merge already merged cells');
+    });
+
+    it('handles many merges quickly', function() {
+      this.timeout(5000);
+      const ws = new Excel.Workbook().addWorksheet('blort');
+      for (let r = 1; r <= 20000; r++) {
+        ws.mergeCellsWithoutStyle(`A${r}:B${r}`);
+      }
+      expect(Object.keys(ws._merges).length).to.equal(20000);
     });
   });
 });

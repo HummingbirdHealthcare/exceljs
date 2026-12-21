@@ -151,6 +151,42 @@ const expectations = [
   },
 ];
 
+function parseSqref(sqref) {
+  const xform = new DataValidationsXform();
+  xform.parseOpen({name: 'dataValidations'});
+  xform.parseOpen({name: 'dataValidation', attributes: {type: 'list', sqref}});
+  xform.parseClose('dataValidation');
+  xform.parseClose('dataValidations');
+  return xform.model;
+}
+
 describe('DataValidationsXform', () => {
   testXformHelper(expectations);
+
+  it('keeps a huge range as one entry instead of expanding it', () => {
+    const model = parseSqref('A1:XFD1048576');
+    expect(Object.keys(model)).to.deep.equal(['A1:XFD1048576']);
+  });
+
+  it('still expands small ranges cell by cell', () => {
+    const model = parseSqref('A1:B2 D4');
+    expect(Object.keys(model).sort()).to.deep.equal(['A1', 'A2', 'B1', 'B2', 'D4']);
+  });
+
+  it('skips an invalid range instead of failing or expanding it', () => {
+    // https://github.com/exceljs/exceljs/issues/3093
+    const model = parseSqref('A2:83333-3333 C3');
+    expect(Object.keys(model)).to.deep.equal(['C3']);
+  });
+
+  it('does not set the prototype of the model from a sqref', () => {
+    const model = parseSqref('__proto__');
+    expect(Object.getPrototypeOf(model)).to.equal(null);
+  });
+
+  it('writes a kept range back as the same sqref', () => {
+    const xform = new DataValidationsXform();
+    const xml = xform.toXml({'A1:A1048576': {type: 'list', formulae: ['"a,b"']}});
+    expect(xml).to.include('sqref="A1:A1048576"');
+  });
 });

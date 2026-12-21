@@ -13,4 +13,13 @@ describe('CellMatrix', () => {
     expect(cm.findCell('$B$2')).to.be.undefined();
     expect(cm.findCell('Sheet!$C$3')).to.be.undefined();
   });
+
+  it('does not touch Object.prototype for a sheet named __proto__', () => {
+    const cm = new CellMatrix();
+    cm.getCellAt('__proto__', 1, 1);
+    cm.addCell('\'__proto__\'!$B$2');
+    expect({}[1]).to.be.undefined();
+    expect({}[2]).to.be.undefined();
+    expect(cm.findCellAt('__proto__', 1, 1)).to.be.ok();
+  });
 });
