@@ -23,5 +23,11 @@ describe('github issues', () => {
     definedNames.forEach(definedName => {
       expect(definedName).to.contain('&apos;D&apos;&apos;Alsace&apos;!');
     });
+
+    const loaded = new ExcelJS.Workbook();
+    await loaded.xlsx.load(buffer);
+    const {pageSetup} = loaded.getWorksheet('D\'Alsace');
+    expect(pageSetup.printTitlesRow).to.equal('1:1');
+    expect(pageSetup.printArea).to.equal('A1:B2');
   });
 });
