@@ -2023,6 +2023,14 @@ export namespace stream {
 			 * @default 'ignore'
 			 */
 			entries?: 'emit' | 'ignore';
+			/**
+			 * Most bytes to inflate from the zip, across the entries that are
+			 * read (worksheets, shared strings, ...). Reading fails once it is
+			 * passed. Protects against zip bombs filling the disk with temporary
+			 * files or memory with cached shared strings.
+			 * @default Infinity
+			 */
+			maxUncompressedSize?: number;
 		}
 
 		class WorkbookReader extends Workbook {

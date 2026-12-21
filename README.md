@@ -2458,6 +2458,7 @@ The constructor takes a required input argument and an optional options argument
 | options.hyperlinks    | Specifies whether to cache hyperlinks (`'cache'`), which inserts them into their respective cells, whether to emit them (`'emit'`) or whether to ignore them (`'ignore'`). Default is `'cache'`. |
 | options.styles        | Specifies whether to cache styles (`'cache'`), which inserts them into their respective rows and cells, or whether to ignore them (`'ignore'`). Default is `'cache'`. |
 | options.worksheets    | Specifies whether to emit worksheets (`'emit'`) or not (`'ignore'`). Default is `'emit'`. |
+| options.maxUncompressedSize | Most bytes to inflate from the zip, across the entries that are read; reading fails once it is passed. Set it when reading untrusted files: it protects against zip bombs filling the disk with temporary worksheet files or memory with cached shared strings. Default `Infinity` (no limit). |
 
 ```js
 const workbookReader = new ExcelJS.stream.xlsx.WorkbookReader('./file.xlsx');
