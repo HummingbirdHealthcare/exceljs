@@ -41,27 +41,28 @@ describe('Workbook Writer', () => {
       id: 1,
       workbook: mockWorkbook,
     });
-    const calls = [];
-    [
+    // CT_Worksheet sequence, from <sheetProtection> to <picture>
+    const order = [
       '_writeSheetProtection',
       '_writeAutoFilter',
       '_writeMergeCells',
       '_writeConditionalFormatting',
       '_writeDataValidations',
       '_writeHyperlinks',
-    ].forEach(name => {
+      '_writePageMargins',
+      '_writePageSetup',
+      '_writeHeaderFooter',
+      '_writeRowBreaks',
+      '_writeLegacyData',
+      '_writeBackground',
+    ];
+    const calls = [];
+    order.forEach(name => {
       writer[name] = () => calls.push(name);
     });
 
     writer.commit();
 
-    expect(calls).to.deep.equal([
-      '_writeSheetProtection',
-      '_writeAutoFilter',
-      '_writeMergeCells',
-      '_writeConditionalFormatting',
-      '_writeDataValidations',
-      '_writeHyperlinks',
-    ]);
+    expect(calls).to.deep.equal(order);
   });
 });
