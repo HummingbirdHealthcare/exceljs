@@ -90,6 +90,24 @@ describe('WorksheetWriter', () => {
       expect(ws.getCell('A1').value).to.equal(ws.getCell('C2').value.result);
     });
 
+    it('keeps distinct rich text values apart in shared strings', async () => {
+      const wb = new ExcelJS.stream.xlsx.WorkbookWriter({
+        useSharedStrings: true,
+      });
+      const ws = wb.addWorksheet('blort');
+      const first = {richText: [{font: {bold: true}, text: 'first'}]};
+      const second = {richText: [{font: {italic: true}, text: 'second'}]};
+      ws.addRow([first, second, first]).commit();
+      await wb.commit();
+
+      const reopened = new ExcelJS.Workbook();
+      await reopened.xlsx.load(wb.stream.read());
+      const row = reopened.getWorksheet('blort').getRow(1);
+      expect(row.getCell(1).text).to.equal('first');
+      expect(row.getCell(2).text).to.equal('second');
+      expect(row.getCell(3).text).to.equal('first');
+    });
+
     it('assigns cell types properly', () => {
       const wb = new ExcelJS.stream.xlsx.WorkbookWriter();
       const ws = wb.addWorksheet('blort');
