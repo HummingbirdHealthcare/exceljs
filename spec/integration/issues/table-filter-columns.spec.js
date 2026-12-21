@@ -31,4 +31,10 @@ describe('github issues', () => {
     });
   });
 
+  it('loads a table whose autoFilter has more filter columns than the table', async () => {
+    const table = await loadWithTableXml(xml =>
+      xml.replace('</autoFilter>', '<filterColumn colId="2" hiddenButton="1"/></autoFilter>')
+    );
+    expect(table.table.columns.map(column => column.filterButton)).to.deep.equal([true, true]);
+  });
 });
