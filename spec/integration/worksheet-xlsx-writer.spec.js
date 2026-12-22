@@ -90,6 +90,24 @@ describe('WorksheetWriter', () => {
       expect(ws.getCell('A1').value).to.equal(ws.getCell('C2').value.result);
     });
 
+    it('keeps distinct rich text values apart in shared strings', async () => {
+      const wb = new ExcelJS.stream.xlsx.WorkbookWriter({
+        useSharedStrings: true,
+      });
+      const ws = wb.addWorksheet('blort');
+      const first = {richText: [{font: {bold: true}, text: 'first'}]};
+      const second = {richText: [{font: {italic: true}, text: 'second'}]};
+      ws.addRow([first, second, first]).commit();
+      await wb.commit();
+
+      const reopened = new ExcelJS.Workbook();
+      await reopened.xlsx.load(wb.stream.read());
+      const row = reopened.getWorksheet('blort').getRow(1);
+      expect(row.getCell(1).text).to.equal('first');
+      expect(row.getCell(2).text).to.equal('second');
+      expect(row.getCell(3).text).to.equal('first');
+    });
+
     it('assigns cell types properly', () => {
       const wb = new ExcelJS.stream.xlsx.WorkbookWriter();
       const ws = wb.addWorksheet('blort');
@@ -279,6 +297,33 @@ describe('WorksheetWriter', () => {
 
       expect(ws.getRow(1).values).to.deep.equal([, 1, 'John Doe', dateValue1]);
       expect(ws.getRow(2).values).to.deep.equal([, 2, 'Jane Doe', dateValue2]);
+    });
+
+    it('adds a batch of rows that can be committed together', async () => {
+      const wb = new ExcelJS.stream.xlsx.WorkbookWriter();
+      const ws = wb.addWorksheet('blort');
+      ws.columns = [{key: 'id'}, {key: 'name'}];
+      ws.addRow([1, 'First']).commit();
+
+      const [second, third] = ws.addRows([[2, 'Second'], {id: 3, name: 'Third'}]);
+      expect(second.number).to.equal(2);
+      expect(third.number).to.equal(3);
+      second.getCell('name').value = 'Updated';
+      third.commit();
+      ws.addRow([4, 'Fourth']).commit();
+      await wb.commit();
+
+      const reopened = new ExcelJS.Workbook();
+      await reopened.xlsx.load(wb.stream.read());
+      const sheet = reopened.getWorksheet('blort');
+      const rows = [];
+      sheet.eachRow(row => rows.push(row.values.slice(1)));
+      expect(rows).to.deep.equal([
+        [1, 'First'],
+        [2, 'Updated'],
+        [3, 'Third'],
+        [4, 'Fourth'],
+      ]);
     });
 
     it('adds rows by sparse array', () => {
