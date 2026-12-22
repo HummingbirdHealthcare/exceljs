@@ -1949,6 +1949,7 @@ export namespace stream {
 			useStyles: boolean;
 		}
 
+		/** Options for the zip writer (zip-stream), the same set Archiver accepted. */
 		interface ArchiverZipOptions {
 			comment: string;
 			forceLocalTime: boolean;
