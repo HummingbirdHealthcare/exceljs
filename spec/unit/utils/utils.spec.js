@@ -51,10 +51,57 @@ describe('utils', () => {
       });
     });
 
-    ['', '[Green]#,##0 ;[Red](#,##0)'].forEach(fmt => {
+    [
+      '',
+      '[Green]#,##0 ;[Red](#,##0)',
+      '"day"0',
+      '"[h]"0',
+      '[h"]0',
+      '[y]"x',
+    ].forEach(fmt => {
       it(`'${fmt}' is not a date`, () => {
         expect(utils.isDateFmt(fmt)).to.be.false();
       });
+    });
+
+    [
+      '[h]:mm',
+      '[$-409]mmm-yy',
+      '0[y',
+      '[[h]]d',
+      '"a"d"b"',
+      '[x]"[y]"m',
+    ].forEach(fmt => {
+      it(`'${fmt}' a date`, () => {
+        expect(utils.isDateFmt(fmt)).to.be.true();
+      });
+    });
+
+    it('matches the regex it replaced', () => {
+      const oldIsDateFmt = fmt =>
+        /[ymdhMsb]+/.test(
+          fmt.replace(/\[[^\]]*]/g, '').replace(/"[^"]*"/g, '')
+        );
+      // every string of up to 6 of these characters
+      const chars = ['[', ']', '"', 'd', '0', 'x'];
+      let fmts = [''];
+      for (let length = 1; length <= 6; length++) {
+        fmts = fmts.flatMap(fmt => chars.map(c => fmt + c));
+        fmts.forEach(fmt => {
+          if (utils.isDateFmt(fmt) !== oldIsDateFmt(fmt)) {
+            throw new Error(`differs for ${fmt}`);
+          }
+        });
+      }
+    });
+
+    it('takes linear time on a long run of [', () => {
+      const start = Date.now();
+      for (let i = 0; i < 100; i++) {
+        utils.isDateFmt(`${'['.repeat(20000)}${i}`);
+      }
+      // the old regex took about 160 ms per call
+      expect(Date.now() - start).to.be.below(500);
     });
   });
 
