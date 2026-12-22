@@ -2039,11 +2039,22 @@ export namespace stream {
 			 * @default 2147483648 (2 GiB)
 			 */
 			maxUncompressedSize?: number;
+			/**
+			 * Most bytes a part the reader keeps in memory may inflate to:
+			 * xl/workbook.xml, xl/_rels/workbook.xml.rels, xl/styles.xml with
+			 * styles: 'cache' and xl/sharedStrings.xml with sharedStrings:
+			 * 'cache'. Reading fails once it is passed. Parsed, such a part can
+			 * take many times its size in memory. Pass Infinity for no limit.
+			 * @default 67108864 (64 MiB)
+			 */
+			maxCachedPartSize?: number;
 		}
 
 		class WorkbookReader extends Workbook {
 			/** Default for the maxUncompressedSize option: 2 GiB. */
 			static DEFAULT_MAX_UNCOMPRESSED_SIZE: number;
+			/** Default for the maxCachedPartSize option: 64 MiB. */
+			static DEFAULT_MAX_CACHED_PART_SIZE: number;
 			constructor(input: string | import('stream').Stream, options: Partial<WorkbookStreamReaderOptions>);
 			read(): Promise<void>;
 			[Symbol.asyncIterator](): AsyncGenerator<WorksheetReader>;

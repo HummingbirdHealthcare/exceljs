@@ -217,6 +217,28 @@ describe('Workbook', () => {
     expect(wb.getWorksheet(1) === sheet).to.equal(true);
   });
 
+  describe('addImage', () => {
+    it('accepts an extension of letters and digits', () => {
+      const wb = new Excel.Workbook();
+      expect(wb.addImage({buffer: Buffer.from(''), extension: 'PNG'})).to.equal(
+        0
+      );
+    });
+
+    // the extension becomes part of the zip entry name xl/media/image1.<ext>
+    ['png/../../evil', '../x', 'png\\x', '', undefined, 'abcdefghijk'].forEach(
+      extension => {
+        it(`rejects the extension ${JSON.stringify(extension)}`, () => {
+          const wb = new Excel.Workbook();
+          expect(() =>
+            wb.addImage({buffer: Buffer.from(''), extension})
+          ).to.throw('Invalid image extension');
+          expect(wb.media).to.have.length(0);
+        });
+      }
+    );
+  });
+
   describe('duplicateRows', () => {
     it('inserts duplicates', () => {
       const wb = new Excel.Workbook();
