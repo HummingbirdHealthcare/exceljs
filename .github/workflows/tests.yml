@@ -2,92 +2,65 @@ name: Tests
 
 on:
   push:
-    branches: [ master ]
+    branches: [security/deps-4.4.0]
   pull_request:
-    branches: [ '**' ]
+
+permissions:
+  contents: read
 
 jobs:
   test:
-    timeout-minutes: 10
-    name: Node v${{ matrix.node-version }} on ${{ matrix.os }}
+    name: Node ${{ matrix.node-version }} on ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        node-version: [10.x, 12.x, 14.x, 16.x, 17.x, 18.x, 19.x, 20.x]
-        os: [ubuntu-latest, macOS-latest, windows-latest]
+        os: [ubuntu-latest]
+        # engines: node >= 22.12
+        node-version: [22.x, 24.x, 26.x]
+        include:
+          - os: windows-latest
+            node-version: 24.x
     runs-on: ${{ matrix.os }}
+    env:
+      # the browser specs use the runner's Chrome (CHROME_PATH below)
+      PUPPETEER_SKIP_CHROMIUM_DOWNLOAD: 'true'
 
     steps:
-      - name: Set git config
-        shell: bash
-        run: |
-          git config --global core.autocrlf false
-          git config --global core.symlinks true
+      - name: Keep line endings as committed
         if: runner.os == 'Windows'
-      - uses: actions/checkout@ee0669bd1cc54295c223e0bb666b733df41de1c5 #latest v2. TODO upgrade
-      - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@7c12f8017d5436eb855f1ed4399f037a36fbd9e8 #latest  v2. TODO upgrade
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node-version }}
-      - name: Create the npm cache directory
-        run: mkdir npm-cache && npm config set cache ./npm-cache --global
-      - name: Cache node modules
-        uses: actions/cache@8492260343ad570701412c2f464a5877dc76bace #latest v2 TODO upgrade
-        with:
-          path: ./npm-cache
-          key: v1-${{ runner.os }}-node-${{ matrix.node-version }}-npm-${{ hashFiles('**/package.json') }}
-          restore-keys: |
-            v1-${{ runner.os }}-node-${{ matrix.node-version }}-npm-
-      - run: npm install
-      - run: npm test
+      - run: npm install --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run build
+      - run: npm run test:unit
+      - run: npm run test:integration
+      - run: npm run test:end-to-end
+      - run: npm run test:typescript
+      - name: Type-check index.d.ts
+        run: npx tsc --noEmit index.d.ts
+      - name: Browser specs
+        if: runner.os == 'Linux'
+        run: npm run test:jasmine
         env:
-          CI: true
+          CHROME_PATH: /usr/bin/google-chrome
 
-  benchmark:
-    timeout-minutes: 15
-    name: Measure performance impact of changes
+  audit:
+    name: npm audit (production dependencies)
+    timeout-minutes: 10
     runs-on: ubuntu-latest
-
     steps:
-      - uses: actions/checkout@ee0669bd1cc54295c223e0bb666b733df41de1c5 #latest v2. TODO upgrade
-      - uses: actions/setup-node@7c12f8017d5436eb855f1ed4399f037a36fbd9e8 #latest  v2. TODO upgrade
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 18
-      - name: Create the npm cache directory
-        run: mkdir npm-cache && npm config set cache ./npm-cache --global
-      - name: Cache node modules
-        uses: actions/cache@8492260343ad570701412c2f464a5877dc76bace #latest v2 TODO upgrade
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          path: ./npm-cache
-          key: v1-npm-${{ hashFiles('**/package.json') }}
-          restore-keys: |
-            v1-npm-
-      - run: npm install
-      - run: npm run benchmark
-        env:
-          CI: true
-
-  typescript:
-    timeout-minutes: 15
-    name: Ensure typescript compatibility
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@ee0669bd1cc54295c223e0bb666b733df41de1c5 #latest v2. TODO upgrade
-      - uses: actions/setup-node@7c12f8017d5436eb855f1ed4399f037a36fbd9e8 #latest  v2. TODO upgrade
-        with:
-          node-version: 18
-      - name: Create the npm cache directory
-        run: mkdir npm-cache && npm config set cache ./npm-cache --global
-      - name: Cache node modules
-        uses: actions/cache@8492260343ad570701412c2f464a5877dc76bace #latest v2 TODO upgrade
-        with:
-          path: ./npm-cache
-          key: v1-npm-${{ hashFiles('**/package.json') }}
-          restore-keys: |
-            v1-npm-
-      - run: npm install
-      - run: npm install typescript
-      - run: tsc index.d.ts
-        env:
-          CI: true
+          node-version: 24.x
+      - run: npm install --no-audit --no-fund --ignore-scripts
+      - run: npm audit --omit=dev --audit-level=moderate

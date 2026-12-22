@@ -124,7 +124,12 @@ module.exports = function(grunt) {
     jasmine: {
       options: {
         version: '3.8.0',
-        noSandbox: true,
+        // CHROME_PATH runs the specs in an installed Chrome/Edge rather than
+        // the Chromium bundled with the old puppeteer this task uses.
+        sandboxArgs: {
+          args: ['--no-sandbox'],
+          executablePath: process.env.CHROME_PATH || undefined,
+        },
       },
       dev: {
         src: ['./dist/exceljs.js'],
