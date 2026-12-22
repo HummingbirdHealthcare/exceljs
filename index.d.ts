@@ -1473,6 +1473,12 @@ export interface XlsxReadOptions {
 	 * Most entries the zip may contain. Defaults to 100000.
 	 */
 	maxEntries: number;
+
+	/**
+	 * Most cells load() will create, across all worksheets. Cells covered by
+	 * merges count too. Defaults to 5000000. Pass Infinity for no limit.
+	 */
+	maxCells: number;
 }
 
 export interface XlsxWriteOptions extends stream.xlsx.WorkbookWriterOptions {
