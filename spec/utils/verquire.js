@@ -13,6 +13,8 @@ const basePath = (function() {
     require('core-js/modules/es.symbol');
     require('core-js/modules/es.symbol.async-iterator');
     require('regenerator-runtime/runtime');
+    // dist/ only exists after npm run build; lint runs before it in CI
+    // eslint-disable-next-line import/extensions, import/no-unresolved, node/no-missing-require
     libs.exceljs = require('../../dist/es5');
     return '../../dist/es5/';
   }

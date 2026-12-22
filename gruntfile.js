@@ -1,12 +1,13 @@
 'use strict';
 
+const path = require('path');
+const convertSourceMap = require('convert-source-map');
+
 module.exports = function(grunt) {
   grunt.loadNpmTasks('grunt-babel');
   grunt.loadNpmTasks('grunt-browserify');
   grunt.loadNpmTasks('grunt-terser');
-  grunt.loadNpmTasks('grunt-contrib-jasmine');
   grunt.loadNpmTasks('grunt-contrib-copy');
-  grunt.loadNpmTasks('grunt-exorcise');
 
   grunt.initConfig({
     babel: {
@@ -68,7 +69,8 @@ module.exports = function(grunt) {
     terser: {
       options: {
         output: {
-          preamble: '/*! ExcelJS <%= grunt.template.today("dd-mm-yyyy") %> */\n',
+          preamble:
+            '/*! ExcelJS <%= grunt.template.today("dd-mm-yyyy") %> */\n',
           ascii_only: true,
         },
       },
@@ -103,7 +105,6 @@ module.exports = function(grunt) {
     // Move source maps to a separate file
     exorcise: {
       bundle: {
-        options: {},
         files: {
           './dist/exceljs.js.map': ['./dist/exceljs.js'],
           './dist/exceljs.bare.js.map': ['./dist/exceljs.bare.js'],
@@ -120,26 +121,41 @@ module.exports = function(grunt) {
         ],
       },
     },
-
-    jasmine: {
-      options: {
-        version: '3.8.0',
-        // CHROME_PATH runs the specs in an installed Chrome/Edge rather than
-        // the Chromium bundled with the old puppeteer this task uses.
-        sandboxArgs: {
-          args: ['--no-sandbox'],
-          executablePath: process.env.CHROME_PATH || undefined,
-        },
-      },
-      dev: {
-        src: ['./dist/exceljs.js'],
-        options: {
-          specs: './build/web/exceljs.spec.js',
-        },
-      },
-    },
   });
 
-  grunt.registerTask('build', ['babel:dist', 'browserify', 'terser', 'exorcise', 'copy']);
+  // Moves a bundle's inline source map to its own file and points the
+  // bundle at it (what grunt-exorcise did, without its abandoned deps).
+  grunt.registerMultiTask(
+    'exorcise',
+    'Extract inline source maps',
+    function() {
+      this.files.forEach(({src, dest}) => {
+        src.forEach(file => {
+          const code = grunt.file.read(file);
+          const map = convertSourceMap.fromSource(code);
+          if (!map) {
+            grunt.fail.warn(`${file} has no inline source map`);
+            return;
+          }
+          const url = path
+            .relative(path.dirname(file), dest)
+            .replace(/\\/g, '/');
+          const stripped = convertSourceMap
+            .removeComments(code)
+            .replace(/\s*$/, '\n');
+          grunt.file.write(file, `${stripped}//# sourceMappingURL=${url}\n`);
+          grunt.file.write(dest, map.toJSON(2));
+        });
+      });
+    }
+  );
+
+  grunt.registerTask('build', [
+    'babel:dist',
+    'browserify',
+    'terser',
+    'exorcise',
+    'copy',
+  ]);
   grunt.registerTask('ug', ['terser']);
 };
