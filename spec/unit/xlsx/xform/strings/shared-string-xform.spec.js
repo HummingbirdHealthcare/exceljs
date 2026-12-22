@@ -24,6 +24,15 @@ const expectations = [
     tests: ['render', 'renderIn', 'parse'],
   },
   {
+    title: 'OOXML escapes with lowercase hex digits',
+    create() {
+      return new SharedStringXform();
+    },
+    xml: '<si><t>caf_x00e9_ tab_x0009_end _x005f_x0041_</t></si>',
+    parsedModel: 'caf\u00e9 tab\tend _x0041_',
+    tests: ['parse'],
+  },
+  {
     title: 'rich text',
     create() {
       return new SharedStringXform();
@@ -43,8 +52,7 @@ const expectations = [
         },
       ],
     },
-    xml:
-      '<si><r><rPr><b/><color theme="1"/><family val="2"/><scheme val="minor"/><sz val="11"/><rFont val="Calibri"/></rPr><t>Bold,</t></r></si>',
+    xml: '<si><r><rPr><b/><color theme="1"/><family val="2"/><scheme val="minor"/><sz val="11"/><rFont val="Calibri"/></rPr><t>Bold,</t></r></si>',
     parsedModel: {
       richText: [
         {
@@ -83,8 +91,7 @@ const expectations = [
       text: 'Hello, World!',
       phoneticText: {text: 'Helow woruld'},
     },
-    xml:
-      '<si><t>Hello, World!</t><rPh eb="0" sb="0"><t>Helow woruld</t></rPh></si>',
+    xml: '<si><t>Hello, World!</t><rPh eb="0" sb="0"><t>Helow woruld</t></rPh></si>',
     parsedModel: 'Hello, World!',
     tests: ['parse'],
   },
@@ -102,8 +109,7 @@ const expectations = [
         properties: {fontId: 1},
       },
     },
-    xml:
-      '<si><t>役割</t><rPh sb="0" eb="2"><t>ヤクワリ</t></rPh><phoneticPr fontId="1" /></si>',
+    xml: '<si><t>役割</t><rPh sb="0" eb="2"><t>ヤクワリ</t></rPh><phoneticPr fontId="1" /></si>',
     parsedModel: '役割',
     tests: ['parse'],
   },
