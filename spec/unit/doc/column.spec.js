@@ -183,4 +183,18 @@ describe('Column', () => {
 
     expect(model[2].width).to.equal(9);
   });
+
+  // a <col> from the file whose min or max is past Excel's last column
+  it('creates no columns past column 16384 from a model', () => {
+    const sheet = createSheetMock();
+    const columns = Column.fromModel(sheet, [
+      {min: 1, max: 1, width: 20},
+      {min: 3, max: 2000000000, width: 5},
+      {min: 2000000000, max: 2000000001, width: 7},
+    ]);
+    expect(columns).to.have.length(16384);
+    expect(columns[0].width).to.equal(20);
+    expect(columns[1].width).to.equal(undefined);
+    expect(columns[16383].width).to.equal(5);
+  });
 });

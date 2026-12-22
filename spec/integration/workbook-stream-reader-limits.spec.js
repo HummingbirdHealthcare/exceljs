@@ -37,25 +37,53 @@ async function expectRejection(promise, message) {
   expect(error.message).to.contain(message);
 }
 
-// records the temp files the reader creates
+// records the temp files the reader creates, and the options it asks for
 function trackTempFiles() {
   const paths = [];
+  const options = [];
   const {file} = tmp;
-  tmp.file = (callback, ...rest) =>
-    file.call(
-      tmp,
-      (err, path, ...args) => {
-        if (!err) paths.push(path);
-        callback(err, path, ...args);
-      },
-      ...rest
-    );
+  tmp.file = (...args) => {
+    const callback = args.pop();
+    options.push(args[0]);
+    return file.call(tmp, ...args, (err, path, ...rest) => {
+      if (!err) paths.push(path);
+      callback(err, path, ...rest);
+    });
+  };
   return {
     paths,
+    options,
     restore() {
       tmp.file = file;
     },
   };
+}
+
+// the same workbook with the zip entries whose names pass `test` moved to the
+// end, or left out with `drop`
+async function moveToEnd(buffer, test, drop) {
+  const zip = await JSZip.loadAsync(buffer);
+  const names = Object.keys(zip.files).filter(name => !zip.files[name].dir);
+  const reordered = new JSZip();
+  for (const name of [
+    ...names.filter(entry => !test(entry)),
+    ...(drop ? [] : names.filter(test)),
+  ]) {
+    // eslint-disable-next-line no-await-in-loop
+    reordered.file(name, await zip.file(name).async('nodebuffer'));
+  }
+  return reordered.generateAsync({type: 'nodebuffer', compression: 'DEFLATE'});
+}
+
+const isSheet = name => /^xl\/worksheets\/sheet\d+\.xml$/.test(name);
+
+// resolves with the error read() emits, or null on 'end'
+function readEvents(reader) {
+  return new Promise(resolve => {
+    reader.on('error', resolve);
+    reader.on('end', () => resolve(null));
+    reader.read();
+  });
 }
 
 describe('WorkbookReader (stream)', () => {
@@ -158,7 +186,6 @@ describe('WorkbookReader (stream)', () => {
       // streamed straight from the zip rather than through temp files
       const zip = await JSZip.loadAsync(big);
       const names = Object.keys(zip.files).filter(name => !zip.files[name].dir);
-      const isSheet = name => /^xl\/worksheets\/sheet\d+\.xml$/.test(name);
       const reordered = new JSZip();
       for (const name of [
         ...names.filter(entry => !isSheet(entry)),
@@ -286,6 +313,303 @@ describe('WorkbookReader (stream)', () => {
         'maxUncompressedSize'
       );
       await expectDeleted(2);
+    });
+
+    // tmp keeps a descriptor open per temp file unless told not to, and a
+    // workbook with many worksheets ran out of them (EMFILE)
+    it('keeps no descriptor open for them', async () => {
+      await readAll(buffer, {});
+      expect(tracker.options).to.have.length(3);
+      tracker.options.forEach(options =>
+        expect(options).to.include({discardDescriptor: true})
+      );
+    });
+
+    // tmp's cleanup unlinks asynchronously, so a process that exited right
+    // after the read left them behind
+    it('has deleted them when the read settles', async () => {
+      await readAll(buffer, {});
+      expect(tracker.paths).to.have.length(3);
+      tracker.paths.forEach(path =>
+        expect(fs.existsSync(path), path).to.equal(false)
+      );
+
+      await expectRejection(
+        readAll(buffer, {maxUncompressedSize: 40000}),
+        'maxUncompressedSize'
+      );
+      expect(tracker.paths).to.have.length(5);
+      tracker.paths.forEach(path =>
+        expect(fs.existsSync(path), path).to.equal(false)
+      );
+    });
+  });
+
+  // Before patch.5 a truncated zip or a failed input left the read pending
+  // forever, and a missing file threw an uncaught ENOENT.
+  describe('broken input', function() {
+    this.timeout(5000);
+
+    let streamed;
+    before(async () => {
+      // worksheets after the shared strings, so they are streamed straight
+      // from the zip rather than through temp files
+      streamed = await moveToEnd(buffer, isSheet);
+    });
+
+    [0.3, 0.6, 0.9, 0.99].forEach(fraction => {
+      it(`rejects a zip cut at ${fraction * 100}%`, async () => {
+        for (const input of [buffer, streamed]) {
+          const cut = input.slice(0, Math.floor(input.length * fraction));
+          // eslint-disable-next-line no-await-in-loop
+          await expectRejection(readAll(cut, {}), 'FILE_ENDED');
+          // eslint-disable-next-line no-await-in-loop
+          await expectRejection(
+            readAll(cut, {maxUncompressedSize: Infinity}),
+            'FILE_ENDED'
+          );
+        }
+      });
+    });
+
+    it('emits the error of a truncated zip from read()', async () => {
+      const cut = streamed.slice(0, Math.floor(streamed.length * 0.6));
+      const reader = new ExcelJS.stream.xlsx.WorkbookReader(toStream(cut), {});
+      const error = await readEvents(reader);
+      expect(error).to.be.an('error');
+      expect(error.message).to.equal('FILE_ENDED');
+    });
+
+    it('rejects a worksheet the caller reads after the zip failed', async () => {
+      const cut = streamed.slice(0, Math.floor(streamed.length * 0.6));
+      const reader = new ExcelJS.stream.xlsx.WorkbookReader(toStream(cut), {});
+      await expectRejection(
+        (async () => {
+          for await (const worksheet of reader) {
+            // let the zip fail before the worksheet is read
+            await new Promise(resolve => setTimeout(resolve, 20));
+            // eslint-disable-next-line no-unused-vars
+            for await (const row of worksheet) {
+              // nothing
+            }
+          }
+        })(),
+        'FILE_ENDED'
+      );
+    });
+
+    it('rejects when the input stream fails', async () => {
+      const input = new Readable({read() {}});
+      input.push(streamed.slice(0, Math.floor(streamed.length / 2)));
+      setTimeout(() => input.destroy(new Error('connection reset')), 20);
+      const reader = new ExcelJS.stream.xlsx.WorkbookReader(input, {});
+      await expectRejection(
+        (async () => {
+          for await (const worksheet of reader) {
+            // eslint-disable-next-line no-unused-vars
+            for await (const row of worksheet) {
+              // nothing
+            }
+          }
+        })(),
+        'connection reset'
+      );
+    });
+
+    describe('a file path', () => {
+      let tempFile;
+      let padded;
+      before(async () => {
+        // larger than the stream buffers, so the file is still open when the
+        // reader stops
+        const zip = await JSZip.loadAsync(streamed);
+        zip.file('xl/media/padding.bin', Buffer.alloc(1024 * 1024), {
+          compression: 'STORE',
+        });
+        padded = await zip.generateAsync({type: 'nodebuffer'});
+      });
+      beforeEach(() => {
+        tempFile = tmp.fileSync({discardDescriptor: true});
+      });
+      afterEach(() => tempFile.removeCallback());
+
+      it('rejects for a file that does not exist', async () => {
+        const missing = `${tempFile.name}.missing.xlsx`;
+        const reader = new ExcelJS.stream.xlsx.WorkbookReader(missing, {});
+        await expectRejection(
+          (async () => {
+            // eslint-disable-next-line no-unused-vars
+            for await (const worksheet of reader) {
+              // nothing
+            }
+          })(),
+          'ENOENT'
+        );
+        const error = await readEvents(
+          new ExcelJS.stream.xlsx.WorkbookReader(missing, {})
+        );
+        expect(error.code).to.equal('ENOENT');
+      });
+
+      it('closes the file when reading fails', async () => {
+        fs.writeFileSync(tempFile.name, padded);
+        const reader = new ExcelJS.stream.xlsx.WorkbookReader(tempFile.name, {
+          maxUncompressedSize: 10000,
+        });
+        const error = await readEvents(reader);
+        expect(error.message).to.contain('maxUncompressedSize');
+        expect(reader.stream.destroyed).to.equal(true);
+      });
+
+      it('closes the file when the caller stops early', async () => {
+        fs.writeFileSync(tempFile.name, padded);
+        const reader = new ExcelJS.stream.xlsx.WorkbookReader(
+          tempFile.name,
+          {}
+        );
+        // eslint-disable-next-line no-unused-vars
+        for await (const worksheet of reader) {
+          break;
+        }
+        expect(reader.stream.destroyed).to.equal(true);
+      });
+    });
+
+    it('leaves a stream the caller passed in open', async () => {
+      // never ends, so the reader stops before the input does
+      const input = new Readable({read() {}});
+      input.push(streamed);
+      const reader = new ExcelJS.stream.xlsx.WorkbookReader(input, {});
+      // eslint-disable-next-line no-unused-vars
+      for await (const worksheet of reader) {
+        break;
+      }
+      expect(input.destroyed).to.equal(false);
+      expect(input.listenerCount('data')).to.equal(0);
+      input.destroy();
+    });
+  });
+
+  // reading a worksheet's name needs xl/workbook.xml, which a zip need not
+  // have before the worksheets, or at all
+  describe('xl/workbook.xml', () => {
+    let sharedStringsFirst;
+    before(async () => {
+      sharedStringsFirst = await moveToEnd(buffer, isSheet);
+    });
+
+    it('may come after the worksheets', async () => {
+      const input = await moveToEnd(
+        sharedStringsFirst,
+        name => name === 'xl/workbook.xml'
+      );
+      const reader = new ExcelJS.stream.xlsx.WorkbookReader(
+        toStream(input),
+        {}
+      );
+      const names = [];
+      let rows = 0;
+      for await (const worksheet of reader) {
+        // eslint-disable-next-line no-unused-vars
+        for await (const row of worksheet) {
+          rows++;
+        }
+        names.push(worksheet.name);
+      }
+      expect(names).to.deep.equal(['first', 'second', 'third']);
+      expect(rows).to.equal(600);
+    });
+
+    it('may be missing', async () => {
+      const input = await moveToEnd(
+        sharedStringsFirst,
+        name => name === 'xl/workbook.xml',
+        true
+      );
+      const rows = await readAll(input, {});
+      expect(rows).to.have.length(600);
+    });
+  });
+
+  // Cached parts are parsed into objects that take many times their size:
+  // 20 million <si><r/></si> (a 500 KB zip) ran out of memory.
+  describe('maxCachedPartSize', () => {
+    let manyStrings;
+    before(async () => {
+      const zip = await JSZip.loadAsync(buffer);
+      const sst = await zip.file('xl/sharedStrings.xml').async('string');
+      zip.file(
+        'xl/sharedStrings.xml',
+        sst.replace('</sst>', `${'<si><r/></si>'.repeat(20000)}</sst>`)
+      );
+      manyStrings = await zip.generateAsync({
+        type: 'nodebuffer',
+        compression: 'DEFLATE',
+      });
+    });
+
+    it('rejects cached shared strings past the limit', async () => {
+      await expectRejection(
+        readAll(manyStrings, {maxCachedPartSize: 200000}),
+        'xl/sharedStrings.xml is larger than maxCachedPartSize (200000 bytes)'
+      );
+      const rows = await readAll(manyStrings, {maxCachedPartSize: 400000});
+      expect(rows).to.have.length(600);
+    });
+
+    it('does not limit shared strings that are not cached', async () => {
+      const reader = new ExcelJS.stream.xlsx.WorkbookReader(
+        toStream(manyStrings),
+        {sharedStrings: 'emit', maxCachedPartSize: 200000}
+      );
+      let count = 0;
+      for await (const event of reader.parse()) {
+        // the emitted shared strings are {index, text}
+        if (event.index !== undefined) count++;
+      }
+      expect(count).to.be.above(20000);
+    });
+
+    it('limits workbook.xml and its rels', async () => {
+      await expectRejection(
+        readAll(buffer, {maxCachedPartSize: 100}),
+        'is larger than maxCachedPartSize (100 bytes)'
+      );
+    });
+
+    it('is lifted by Infinity, even without maxUncompressedSize', async () => {
+      const rows = await readAll(manyStrings, {
+        maxCachedPartSize: Infinity,
+        maxUncompressedSize: Infinity,
+      });
+      expect(rows).to.have.length(600);
+      await expectRejection(
+        readAll(manyStrings, {
+          maxCachedPartSize: 200000,
+          maxUncompressedSize: Infinity,
+        }),
+        'maxCachedPartSize (200000 bytes)'
+      );
+    });
+
+    describe('default', () => {
+      const {DEFAULT_MAX_CACHED_PART_SIZE} = ExcelJS.stream.xlsx.WorkbookReader;
+      afterEach(() => {
+        ExcelJS.stream.xlsx.WorkbookReader.DEFAULT_MAX_CACHED_PART_SIZE =
+          DEFAULT_MAX_CACHED_PART_SIZE;
+      });
+
+      it('is 64 MiB', () => {
+        expect(DEFAULT_MAX_CACHED_PART_SIZE).to.equal(64 * 1024 * 1024);
+      });
+
+      it('applies when the option is not given', async () => {
+        ExcelJS.stream.xlsx.WorkbookReader.DEFAULT_MAX_CACHED_PART_SIZE = 200000;
+        await expectRejection(
+          readAll(manyStrings, {}),
+          'maxCachedPartSize (200000 bytes)'
+        );
+      });
     });
   });
 });

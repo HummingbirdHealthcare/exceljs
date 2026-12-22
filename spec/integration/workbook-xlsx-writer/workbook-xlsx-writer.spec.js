@@ -658,5 +658,46 @@ describe('WorkbookWriter', () => {
         expect(rule.style.numFmt.formatCode).to.be.a('string');
       });
     });
+
+    // useStyles: false wrote styles with a mock that had no dxf list, so a
+    // rule with a style threw a TypeError on commit
+    [true, false].forEach(useStyles => {
+      it(`with a styled conditional format (useStyles: ${useStyles})`, async () => {
+        const wb1 = new ExcelJS.stream.xlsx.WorkbookWriter({
+          filename: TEST_XLSX_FILE_NAME,
+          useStyles,
+        });
+        const ws1 = wb1.addWorksheet('cf');
+        ws1.addRow([1]).commit();
+        ws1.addConditionalFormatting({
+          ref: 'A1:A3',
+          rules: [
+            {
+              type: 'expression',
+              formulae: ['A1>0'],
+              style: {
+                fill: {
+                  type: 'pattern',
+                  pattern: 'solid',
+                  bgColor: {argb: 'FFFF0000'},
+                },
+              },
+            },
+          ],
+        });
+        await wb1.commit();
+
+        const wb2 = new ExcelJS.Workbook();
+        await wb2.xlsx.readFile(TEST_XLSX_FILE_NAME);
+        const [cf] = wb2.getWorksheet('cf').conditionalFormattings;
+        expect(cf.rules[0].formulae).to.deep.equal(['A1>0']);
+        if (useStyles) {
+          expect(cf.rules[0].style.fill.bgColor.argb).to.equal('FFFF0000');
+        } else {
+          // no styles are written, differential ones included
+          expect(cf.rules[0].style).to.equal(undefined);
+        }
+      });
+    });
   });
 });
