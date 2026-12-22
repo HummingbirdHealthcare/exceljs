@@ -22,9 +22,6 @@ jobs:
           - os: windows-latest
             node-version: 24.x
     runs-on: ${{ matrix.os }}
-    env:
-      # the browser specs use the runner's Chrome (CHROME_PATH below)
-      PUPPETEER_SKIP_CHROMIUM_DOWNLOAD: 'true'
 
     steps:
       - name: Keep line endings as committed

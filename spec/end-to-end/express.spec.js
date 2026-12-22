@@ -1,4 +1,3 @@
-/* global fetch */
 const {Readable} = require('stream');
 const express = require('express');
 const testutils = require('../utils/index');
@@ -32,6 +31,8 @@ describe('Express', () => {
     const res = await fetch('http://127.0.0.1:3003/workbook');
     expect(res.ok).to.equal(true);
     const wb2 = new Excel.Workbook();
+    // experimental in Node 22 but available; engines is >=22.12
+    // eslint-disable-next-line node/no-unsupported-features/node-builtins
     await wb2.xlsx.read(Readable.fromWeb(res.body));
     testutils.checkTestBook(wb2, 'xlsx');
   });
