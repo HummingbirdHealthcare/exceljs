@@ -1,3 +1,4 @@
+const {PassThrough} = require('stream');
 const JSZip = require('jszip');
 
 const ExcelJS = verquire('exceljs');
@@ -27,6 +28,21 @@ async function rejection(promise) {
 
 function load(buffer, options) {
   return new ExcelJS.Workbook().xlsx.load(buffer, options);
+}
+
+async function loadError(buffer, options) {
+  try {
+    await load(buffer, options);
+  } catch (e) {
+    return e;
+  }
+  return undefined;
+}
+
+function addToSheet(zip, xml) {
+  return editEntry(zip, 'xl/worksheets/sheet1.xml', sheet =>
+    sheet.replace('</sheetData>', () => xml)
+  );
 }
 
 describe('Loading untrusted workbooks', () => {
@@ -115,6 +131,117 @@ describe('Loading untrusted workbooks', () => {
     expect(workbook.getWorksheet('Sheet1').getCell('A1').value).to.equal(
       'hello'
     );
+  });
+
+  it('clamps a <col> span to the columns Excel has', async () => {
+    const buffer = await craftWorkbook(zip =>
+      editEntry(zip, 'xl/worksheets/sheet1.xml', xml =>
+        xml.replace(
+          '<sheetData',
+          '<cols><col min="1" max="1000000000" width="5" customWidth="1"/></cols><sheetData'
+        )
+      )
+    );
+    const workbook = await load(buffer);
+    const worksheet = workbook.getWorksheet('Sheet1');
+    expect(worksheet.columns).to.have.length(16384);
+    expect(worksheet.getColumn('XFD').width).to.equal(5);
+  });
+
+  it('counts merges in every worksheet against maxCells', async () => {
+    const workbook = new ExcelJS.Workbook();
+    for (let i = 1; i <= 10; i++) {
+      workbook.addWorksheet(`Sheet${i}`).getCell('A1').value = i;
+    }
+    const zip = await JSZip.loadAsync(await workbook.xlsx.writeBuffer());
+    for (let i = 1; i <= 10; i++) {
+      // eslint-disable-next-line no-await-in-loop
+      await editEntry(zip, `xl/worksheets/sheet${i}.xml`, xml =>
+        xml.replace(
+          '</sheetData>',
+          '</sheetData><mergeCells count="1"><mergeCell ref="B1:XFD128"/></mergeCells>'
+        )
+      );
+    }
+    const buffer = await zip.generateAsync({
+      type: 'nodebuffer',
+      compression: 'DEFLATE',
+    });
+    const error = await loadError(buffer);
+    expect(error).to.be.an('error');
+    expect(error.message).to.match(/maxCells limit \(5000000\)/);
+  });
+
+  it('rejects a workbook with more cells than maxCells', async () => {
+    const workbook = new ExcelJS.Workbook();
+    workbook.addWorksheet('Sheet1').addRow([1, 2, 3]);
+    workbook.addWorksheet('Sheet2').addRow([4, 5, 6]);
+    const buffer = await workbook.xlsx.writeBuffer();
+
+    // the limit is for the whole workbook, not each worksheet
+    const error = await loadError(buffer, {maxCells: 5});
+    expect(error).to.be.an('error');
+    expect(error.message).to.match(/maxCells limit \(5\)/);
+
+    const loaded = await load(buffer, {maxCells: 6});
+    expect(loaded.getWorksheet('Sheet2').getCell('C1').value).to.equal(6);
+  });
+
+  it('renumbers a sheetId out of range', async () => {
+    const buffer = await craftWorkbook(zip =>
+      editEntry(zip, 'xl/workbook.xml', xml =>
+        xml.replace('sheetId="1"', 'sheetId="4294967294"')
+      )
+    );
+    const workbook = await load(buffer);
+    const start = Date.now();
+    const worksheet = workbook.getWorksheet();
+    expect(Date.now() - start).to.be.below(100);
+    expect(worksheet.id).to.equal(1);
+    expect(worksheet.getCell('A1').value).to.equal('hello');
+
+    const zip = await JSZip.loadAsync(await workbook.xlsx.writeBuffer());
+    const xml = await zip.file('xl/workbook.xml').async('string');
+    expect(xml).to.include('sheetId="1"');
+  });
+
+  it('keeps both sheets when two share a sheetId', async () => {
+    const workbook = new ExcelJS.Workbook();
+    workbook.addWorksheet('one');
+    workbook.addWorksheet('two');
+    const zip = await JSZip.loadAsync(await workbook.xlsx.writeBuffer());
+    await editEntry(zip, 'xl/workbook.xml', xml =>
+      xml.replace('sheetId="2"', 'sheetId="1"')
+    );
+    const loaded = await load(await zip.generateAsync({type: 'nodebuffer'}));
+    expect(loaded.worksheets.map(ws => [ws.name, ws.id])).to.deep.equal([
+      ['one', 1],
+      ['two', 2],
+    ]);
+  });
+
+  it('rejects a row number outside the Excel grid', async () => {
+    const buffer = await craftWorkbook(zip =>
+      addToSheet(zip, '<row r="4294967295"/></sheetData>')
+    );
+    const error = await loadError(buffer);
+    expect(error).to.be.an('error');
+    expect(error.message).to.match(/Out of bounds/);
+  });
+
+  it('loads a shared formula whose master is its own clone', async () => {
+    const buffer = await craftWorkbook(zip =>
+      editEntry(zip, 'xl/worksheets/sheet1.xml', xml =>
+        xml.replace(
+          /<c r="A1"[^]*?<\/c>/,
+          '<c r="A1"><f t="shared" ref="A1:A2" si="0">B1</f><v>1</v></c><c r="A1"><f t="shared" si="0"/><v>1</v></c>'
+        )
+      )
+    );
+    const workbook = await load(buffer);
+    const cell = workbook.getWorksheet('Sheet1').getCell('A1');
+    expect(cell.formula).to.be.undefined();
+    expect(cell.result).to.equal(1);
   });
 
   it('rejects a workbook with more than maxEntries entries', async () => {
@@ -248,5 +375,40 @@ describe('Writing CSV', () => {
   it('leaves values alone by default', async () => {
     const csv = await writeCsv(['=1+1', 'plain']);
     expect(csv).to.equal('=1+1,plain');
+  });
+});
+
+describe('Reading CSV', () => {
+  function readCsv(text) {
+    const workbook = new ExcelJS.Workbook();
+    const stream = new PassThrough();
+    const worksheetPromise = workbook.csv.read(stream);
+    stream.end(text);
+    return worksheetPromise;
+  }
+
+  it('reads text that is not a date quickly', async () => {
+    const lines = [];
+    for (let i = 0; i < 10000; i++) {
+      lines.push(`name${i},foo bar,x-${i}`);
+    }
+    const start = Date.now();
+    const worksheet = await readCsv(lines.join('\n'));
+    expect(Date.now() - start).to.be.below(500);
+    expect(worksheet.getCell('C3').value).to.equal('x-2');
+  });
+
+  it('still reads dates in the default formats', async () => {
+    const worksheet = await readCsv(
+      '2020-01-02,01-02-2020,2020-01-02T03:04:05,2020-13-01,1-2-2020\n'
+    );
+    const values = worksheet.getRow(1).values.slice(1);
+    expect(values[0]).to.be.a('date');
+    expect(values[0].getTime()).to.equal(new Date(2020, 0, 2).getTime());
+    expect(values[1].getTime()).to.equal(new Date(2020, 0, 2).getTime());
+    expect(values[2].getTime()).to.equal(
+      new Date(2020, 0, 2, 3, 4, 5).getTime()
+    );
+    expect(values.slice(3)).to.deep.equal(['2020-13-01', '1-2-2020']);
   });
 });

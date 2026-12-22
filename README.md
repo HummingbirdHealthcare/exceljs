@@ -2147,6 +2147,7 @@ Options supported when reading CSV files.
 | ignoreNodes      |     N       |  Array      | A list of node names to ignore while loading the XLSX document. Improves performance in some situations. <br/> Available: `sheetPr`, `dimension`, `sheetViews `, `sheetFormatPr`, `cols `, `sheetData`, `autoFilter `, `mergeCells `, `rowBreaks`, `hyperlinks `, `pageMargins`, `dataValidations`, `pageSetup`, `headerFooter `, `printOptions `, `picture`, `drawing`, `sheetProtection`, `tableParts `, `conditionalFormatting`, `extLst`,|
 | maxUncompressedSize |  N      |  Number     | Most bytes to inflate from the zip, across the entries that are read. Protects against zip bombs. Default `536870912` (512 MiB); pass `Infinity` for no limit. |
 | maxEntries       |     N       |  Number     | Most entries the zip may contain. Default `100000`. |
+| maxCells         |     N       |  Number     | Most cells to create, across all worksheets; cells covered by merges count too. Protects against small files that expand to more cells than memory holds. Default `5000000`; pass `Infinity` for no limit. |
 
 ```javascript
 // read from a file
