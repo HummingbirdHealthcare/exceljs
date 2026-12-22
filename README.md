@@ -2191,6 +2191,14 @@ await workbook.xlsx.write(stream);
 const buffer = await workbook.xlsx.writeBuffer();
 ```
 
+Options supported when writing XLSX files.
+
+| Field            | Description |
+| ---------------- | ----------- |
+| useSharedStrings | Store text in a shared-strings table (`true`) or in each cell (`false`). Default is `true`. |
+| useStyles        | Write cell styles. Default is `true`. |
+| zip              | Options for the zip writer, e.g. `{zlib: {level: 9}}`. |
+
 ### CSV[⬆](#contents)<!-- Link generated with jump2header -->
 
 #### Reading CSV[⬆](#contents)<!-- Link generated with jump2header -->
