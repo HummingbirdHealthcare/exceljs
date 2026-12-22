@@ -88,4 +88,36 @@ describe('ExcelJS', () => {
       })
       .catch(unexpectedError(done));
   });
+  it('should write and read data bar conditional formatting', done => {
+    // the x14 extension rule needs a UUID; this failed in the bundle when
+    // it came from require('crypto') (crypto-browserify has no randomUUID)
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('blort');
+    ws.getCell('A1').value = 1;
+    ws.getCell('A2').value = 5;
+    ws.addConditionalFormatting({
+      ref: 'A1:A2',
+      rules: [
+        {
+          type: 'dataBar',
+          priority: 1,
+          cfvo: [{type: 'min'}, {type: 'max'}],
+          color: {argb: 'FF638EC6'},
+        },
+      ],
+    });
+
+    wb.xlsx
+      .writeBuffer()
+      .then(buffer => {
+        const wb2 = new ExcelJS.Workbook();
+        return wb2.xlsx.load(buffer).then(() => {
+          const cf = wb2.getWorksheet('blort').conditionalFormattings;
+          expect(cf.length).toEqual(1);
+          expect(cf[0].rules[0].type).toEqual('dataBar');
+          done();
+        });
+      })
+      .catch(unexpectedError(done));
+  });
 });

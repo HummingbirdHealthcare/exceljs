@@ -23,6 +23,8 @@ module.exports = [
       globals: {
         ...globals.node,
         ...globals.mocha,
+        // ES2020; engines is node >=22
+        globalThis: 'readonly',
       },
     },
     linterOptions: {
@@ -511,7 +513,7 @@ module.exports = [
       'node/no-unsupported-features/es-syntax': [
         'error',
         {
-          version: '>=10.0.0',
+          version: '>=22.12.0',
           ignores: [],
         },
       ],
