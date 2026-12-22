@@ -12,7 +12,10 @@ function toStream(buffer) {
 }
 
 async function readAll(buffer, options) {
-  const reader = new ExcelJS.stream.xlsx.WorkbookReader(toStream(buffer), options);
+  const reader = new ExcelJS.stream.xlsx.WorkbookReader(
+    toStream(buffer),
+    options
+  );
   const rows = [];
   for await (const worksheet of reader) {
     for await (const row of worksheet) {
@@ -38,10 +41,14 @@ function trackTempFiles() {
   const paths = [];
   const {file} = tmp;
   tmp.file = (callback, ...rest) =>
-    file.call(tmp, (err, path, ...args) => {
-      if (!err) paths.push(path);
-      callback(err, path, ...args);
-    }, ...rest);
+    file.call(
+      tmp,
+      (err, path, ...args) => {
+        if (!err) paths.push(path);
+        callback(err, path, ...args);
+      },
+      ...rest
+    );
   return {
     paths,
     restore() {
@@ -76,14 +83,39 @@ describe('WorkbookReader (stream)', () => {
       });
 
       it(`reads a workbook within the limit (sharedStrings: ${sharedStrings})`, async () => {
-        const rows = await readAll(buffer, {sharedStrings, maxUncompressedSize: 10 * 1024 * 1024});
+        const rows = await readAll(buffer, {
+          sharedStrings,
+          maxUncompressedSize: 10 * 1024 * 1024,
+        });
         expect(rows).to.have.length(600);
       });
     });
 
-    it('has no limit by default', async () => {
-      const rows = await readAll(buffer, {});
-      expect(rows).to.have.length(600);
+    describe('default', () => {
+      const {DEFAULT_MAX_UNCOMPRESSED_SIZE} =
+        ExcelJS.stream.xlsx.WorkbookReader;
+      afterEach(() => {
+        ExcelJS.stream.xlsx.WorkbookReader.DEFAULT_MAX_UNCOMPRESSED_SIZE =
+          DEFAULT_MAX_UNCOMPRESSED_SIZE;
+      });
+
+      it('is 2 GiB', () => {
+        expect(DEFAULT_MAX_UNCOMPRESSED_SIZE).to.equal(2 * 1024 * 1024 * 1024);
+      });
+
+      it('applies when the option is not given', async () => {
+        ExcelJS.stream.xlsx.WorkbookReader.DEFAULT_MAX_UNCOMPRESSED_SIZE = 10000;
+        await expectRejection(
+          readAll(buffer, {}),
+          'maxUncompressedSize (10000 bytes)'
+        );
+      });
+
+      it('is lifted by Infinity', async () => {
+        ExcelJS.stream.xlsx.WorkbookReader.DEFAULT_MAX_UNCOMPRESSED_SIZE = 10000;
+        const rows = await readAll(buffer, {maxUncompressedSize: Infinity});
+        expect(rows).to.have.length(600);
+      });
     });
 
     it('emits the error from read()', async () => {
@@ -108,11 +140,17 @@ describe('WorkbookReader (stream)', () => {
     // the reader deletes them asynchronously (close, then unlink)
     async function expectDeleted(count) {
       expect(tracker.paths).to.have.length(count);
-      for (let i = 0; i < 100 && tracker.paths.some(path => fs.existsSync(path)); i++) {
+      for (
+        let i = 0;
+        i < 100 && tracker.paths.some(path => fs.existsSync(path));
+        i++
+      ) {
         // eslint-disable-next-line no-await-in-loop
         await new Promise(resolve => setTimeout(resolve, 20));
       }
-      tracker.paths.forEach(path => expect(fs.existsSync(path), path).to.equal(false));
+      tracker.paths.forEach(path =>
+        expect(fs.existsSync(path), path).to.equal(false)
+      );
     }
 
     it('deletes them after reading', async () => {
@@ -121,7 +159,10 @@ describe('WorkbookReader (stream)', () => {
     });
 
     it('deletes them when the caller stops early', async () => {
-      const reader = new ExcelJS.stream.xlsx.WorkbookReader(toStream(buffer), {});
+      const reader = new ExcelJS.stream.xlsx.WorkbookReader(
+        toStream(buffer),
+        {}
+      );
       // eslint-disable-next-line no-unused-vars
       for await (const worksheet of reader) {
         break;
@@ -132,7 +173,10 @@ describe('WorkbookReader (stream)', () => {
     it('deletes them when reading fails', async () => {
       // each worksheet inflates to about 28 KB: the first one is written to its
       // temp file, then the limit is hit while writing the second
-      await expectRejection(readAll(buffer, {maxUncompressedSize: 40000}), 'maxUncompressedSize');
+      await expectRejection(
+        readAll(buffer, {maxUncompressedSize: 40000}),
+        'maxUncompressedSize'
+      );
       await expectDeleted(2);
     });
   });

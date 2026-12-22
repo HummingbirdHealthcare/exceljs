@@ -2028,13 +2028,16 @@ export namespace stream {
 			 * Most bytes to inflate from the zip, across the entries that are
 			 * read (worksheets, shared strings, ...). Reading fails once it is
 			 * passed. Protects against zip bombs filling the disk with temporary
-			 * files or memory with cached shared strings.
-			 * @default Infinity
+			 * files or memory with cached shared strings. Pass Infinity for no
+			 * limit.
+			 * @default 2147483648 (2 GiB)
 			 */
 			maxUncompressedSize?: number;
 		}
 
 		class WorkbookReader extends Workbook {
+			/** Default for the maxUncompressedSize option: 2 GiB. */
+			static DEFAULT_MAX_UNCOMPRESSED_SIZE: number;
 			constructor(input: string | import('stream').Stream, options: Partial<WorkbookStreamReaderOptions>);
 			read(): Promise<void>;
 			[Symbol.asyncIterator](): AsyncGenerator<WorksheetReader>;
