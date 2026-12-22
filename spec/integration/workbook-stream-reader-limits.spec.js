@@ -1,5 +1,6 @@
 const fs = require('fs');
 const tmp = require('tmp');
+const JSZip = require('jszip');
 const {Readable} = require('stream');
 
 const ExcelJS = verquire('exceljs');
@@ -127,6 +128,113 @@ describe('WorkbookReader (stream)', () => {
         reader.read();
       });
       expect(error.message).to.contain('maxUncompressedSize');
+    });
+  });
+
+  // Before patch.5, a zip entry the reader did not consume stalled the unzip
+  // once it was larger than the counting stream's buffers (~32 KB), so the
+  // read never finished.
+  describe('entries the caller does not read', function() {
+    this.timeout(10000);
+
+    let big;
+    let sharedStringsFirst;
+
+    before(async () => {
+      const workbook = new ExcelJS.Workbook();
+      ['first', 'second'].forEach(name => {
+        const sheet = workbook.addWorksheet(name);
+        for (let i = 1; i <= 2000; i++) {
+          sheet.addRow([name, i, 'x'.repeat(50)]);
+          sheet.getCell(`D${i}`).value = {
+            text: 'link',
+            hyperlink: `https://example.com/${i}`,
+          };
+        }
+      });
+      big = Buffer.from(await workbook.xlsx.writeBuffer());
+
+      // shared strings and rels before the worksheets, so the worksheets are
+      // streamed straight from the zip rather than through temp files
+      const zip = await JSZip.loadAsync(big);
+      const names = Object.keys(zip.files).filter(name => !zip.files[name].dir);
+      const isSheet = name => /^xl\/worksheets\/sheet\d+\.xml$/.test(name);
+      const reordered = new JSZip();
+      for (const name of [
+        ...names.filter(entry => !isSheet(entry)),
+        ...names.filter(isSheet),
+      ]) {
+        // eslint-disable-next-line no-await-in-loop
+        reordered.file(name, await zip.file(name).async('nodebuffer'));
+      }
+      sharedStringsFirst = await reordered.generateAsync({
+        type: 'nodebuffer',
+        compression: 'DEFLATE',
+      });
+    });
+
+    it('reads past large hyperlink rels it ignores', async () => {
+      const rows = await readAll(big, {});
+      expect(rows).to.have.length(4000);
+    });
+
+    it('finishes with worksheets: ignore', async () => {
+      const reader = new ExcelJS.stream.xlsx.WorkbookReader(toStream(big), {
+        worksheets: 'ignore',
+      });
+      await new Promise((resolve, reject) => {
+        reader.on('end', resolve);
+        reader.on('error', reject);
+        reader.read();
+      });
+    });
+
+    it('skips a streamed worksheet the caller does not iterate', async () => {
+      const reader = new ExcelJS.stream.xlsx.WorkbookReader(
+        toStream(sharedStringsFirst),
+        {}
+      );
+      const rows = [];
+      let sheetNo = 0;
+      for await (const worksheet of reader) {
+        if (sheetNo++ === 0) continue;
+        for await (const row of worksheet) {
+          rows.push(row.values[1]);
+        }
+      }
+      expect(sheetNo).to.equal(2);
+      expect(rows).to.have.length(2000);
+      expect(rows[0]).to.equal('second');
+    });
+
+    it('skips the rest of a streamed worksheet the caller stops iterating', async () => {
+      const reader = new ExcelJS.stream.xlsx.WorkbookReader(
+        toStream(sharedStringsFirst),
+        {}
+      );
+      const firstRows = [];
+      for await (const worksheet of reader) {
+        for await (const row of worksheet) {
+          firstRows.push(row.values[1]);
+          break;
+        }
+      }
+      expect(firstRows).to.deep.equal(['first', 'second']);
+    });
+
+    it('counts the entries it skips against maxUncompressedSize', async () => {
+      const zip = await JSZip.loadAsync(buffer);
+      zip.file('xl/media/padding.bin', Buffer.alloc(200000));
+      const padded = await zip.generateAsync({
+        type: 'nodebuffer',
+        compression: 'DEFLATE',
+      });
+      await expectRejection(
+        readAll(padded, {maxUncompressedSize: 150000}),
+        'maxUncompressedSize (150000 bytes)'
+      );
+      const rows = await readAll(padded, {maxUncompressedSize: 400000});
+      expect(rows).to.have.length(600);
     });
   });
 
