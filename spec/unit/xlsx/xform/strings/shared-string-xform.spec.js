@@ -14,6 +14,16 @@ const expectations = [
     tests: ['render', 'renderIn', 'parse'],
   },
   {
+    title: 'literal OOXML escapes in text',
+    create() {
+      return new SharedStringXform();
+    },
+    preparedModel: 'code=_x0041_, prefix=_x005F_x0042_, lower=_x00af_',
+    xml: '<si><t>code=_x005F_x0041_, prefix=_x005F_x005F_x005F_x0042_, lower=_x005F_x00af_</t></si>',
+    parsedModel: 'code=_x0041_, prefix=_x005F_x0042_, lower=_x00af_',
+    tests: ['render', 'renderIn', 'parse'],
+  },
+  {
     title: 'rich text',
     create() {
       return new SharedStringXform();
@@ -95,6 +105,42 @@ const expectations = [
     xml:
       '<si><t>役割</t><rPh sb="0" eb="2"><t>ヤクワリ</t></rPh><phoneticPr fontId="1" /></si>',
     parsedModel: '役割',
+    tests: ['parse'],
+  },
+  {
+    title: 'plain text followed by a rich-text run',
+    create() {
+      return new SharedStringXform();
+    },
+    xml: '<si><t>xy</t><r><rPr><u val="single"/><color theme="10"/></rPr><t>link text</t></r></si>',
+    parsedModel: {
+      richText: [
+        {text: 'xy'},
+        {font: {underline: 'single', color: {theme: 10}}, text: 'link text'},
+      ],
+    },
+    tests: ['parse'],
+  },
+  {
+    title: 'empty plain text followed by a rich-text run',
+    create() {
+      return new SharedStringXform();
+    },
+    xml: '<si><t></t><r><t>link text</t></r></si>',
+    parsedModel: {
+      richText: [{text: 'link text'}],
+    },
+    tests: ['parse'],
+  },
+  {
+    title: 'plain text followed by several rich-text runs',
+    create() {
+      return new SharedStringXform();
+    },
+    xml: '<si><t>xy</t><r><t>a</t></r><r><t>b</t></r></si>',
+    parsedModel: {
+      richText: [{text: 'xy'}, {text: 'a'}, {text: 'b'}],
+    },
     tests: ['parse'],
   },
   {
