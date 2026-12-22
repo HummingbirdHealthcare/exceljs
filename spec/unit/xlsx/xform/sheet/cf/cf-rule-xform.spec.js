@@ -122,8 +122,7 @@ const expectations = [
       priority: 1,
       aboveAverage: false,
     },
-    xml:
-      '<cfRule type="aboveAverage" dxfId="1" priority="1" aboveAverage="0" />',
+    xml: '<cfRule type="aboveAverage" dxfId="1" priority="1" aboveAverage="0" />',
     parsedModel: {
       type: 'aboveAverage',
       dxfId: 1,
@@ -195,4 +194,27 @@ const expectations = [
 
 describe('CfRuleXform', () => {
   testXformHelper(expectations);
+});
+
+describe('CfRuleXform containsText', () => {
+  const XmlStream = verquire('utils/xml-stream');
+
+  it('doubles quotes in the text so it stays one string literal', async () => {
+    const model = {
+      type: 'containsText',
+      operator: 'containsText',
+      text: 'a"),HYPERLINK("http://evil',
+      ref: 'A1:A3',
+      priority: 1,
+    };
+    const xmlStream = new XmlStream();
+    new CfRuleXform().render(xmlStream, model);
+
+    const parsed = await new CfRuleXform().parseStream(
+      require('stream').Readable.from([xmlStream.xml])
+    );
+    expect(parsed.formulae).to.deep.equal([
+      'NOT(ISERROR(SEARCH("a""),HYPERLINK(""http://evil",A1)))',
+    ]);
+  });
 });
