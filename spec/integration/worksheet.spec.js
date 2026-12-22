@@ -1,4 +1,5 @@
 const path = require('path');
+const JSZip = require('jszip');
 
 const {expect} = require('chai');
 const testutils = require('../utils/index');
@@ -7,6 +8,22 @@ const ExcelJS = verquire('exceljs');
 const Range = verquire('doc/range');
 
 describe('Worksheet', () => {
+  it('preserves an explicit width of 9 when the sheet default differs', async () => {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Widths');
+    ws.getColumn(1).width = 9;
+    ws.getColumn(2).width = 10;
+    ws.properties.defaultColWidth = 20;
+
+    const loaded = new ExcelJS.Workbook();
+    await loaded.xlsx.load(await wb.xlsx.writeBuffer());
+
+    const sheet = loaded.getWorksheet('Widths');
+    expect(sheet.properties.defaultColWidth).to.equal(20);
+    expect(sheet.getColumn(1).width).to.equal(9);
+    expect(sheet.getColumn(2).width).to.equal(10);
+  });
+
   describe('Values', () => {
     it('stores values properly', () => {
       const wb = new ExcelJS.Workbook();
@@ -723,6 +740,31 @@ describe('Worksheet', () => {
     });
 
     context('when worksheet name is longer than 31', () => {
+      it('allows reassigning the same long name', () => {
+        const wb = new ExcelJS.Workbook();
+        const name = 'ThisIsAWorksheetNameThatIsLongerThan31';
+        const ws = wb.addWorksheet(name);
+
+        ws.name = name;
+
+        expect(ws.name).to.equal(name.substring(0, 31));
+      });
+
+      it('loads a workbook with a long worksheet name', async () => {
+        const wb = new ExcelJS.Workbook();
+        wb.addWorksheet('Short').getCell('A1').value = 'preserved';
+        const zip = await JSZip.loadAsync(await wb.xlsx.writeBuffer());
+        const name = 'ThisIsAWorksheetNameThatIsLongerThan31';
+        const xml = await zip.file('xl/workbook.xml').async('string');
+        zip.file('xl/workbook.xml', xml.replace('name="Short"', `name="${name}"`));
+        const loaded = new ExcelJS.Workbook();
+
+        await loaded.xlsx.load(await zip.generateAsync({type: 'nodebuffer'}));
+
+        expect(loaded.worksheets[0].name).to.equal(name.substring(0, 31));
+        expect(loaded.worksheets[0].getCell('A1').value).to.equal('preserved');
+      });
+
       it('keep first 31 characters', () => {
         const wb = new ExcelJS.Workbook();
         const ws = wb.addWorksheet();

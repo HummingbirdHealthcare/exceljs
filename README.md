@@ -2473,7 +2473,7 @@ Please note that `worksheetReader` returns an array of rows rather than each row
 
 ###### Iterating over all events(#contents)<!-- Link generated with jump2header -->
 
-Events on workbook are 'worksheet', 'shared-strings' and 'hyperlinks'. Events on worksheet are 'row' and 'hyperlinks'.
+Events on workbook are 'worksheet', 'shared-strings' and 'hyperlinks'. Events on worksheet are 'row', 'hyperlinks' and 'mergeCell' (the merged range, e.g. `'A2:C4'`).
 
 ```js
 const options = {
