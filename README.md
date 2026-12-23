@@ -15,7 +15,7 @@ Reverse engineered from Excel spreadsheet files as a project.
 # Installation
 
 ```shell
-npm install https://github.com/HummingbirdHealthcare/exceljs/releases/download/v5.0.1/exceljs-5.0.1.tgz
+npm install https://github.com/HummingbirdHealthcare/exceljs/releases/download/v5.0.2/exceljs-5.0.2.tgz
 ```
 
 Use the tarball from the [latest release](https://github.com/HummingbirdHealthcare/exceljs/releases/latest). `npm install exceljs` installs upstream instead, which lacks this fork's fixes.

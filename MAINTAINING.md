@@ -9,10 +9,10 @@ Upstream [exceljs/exceljs](https://github.com/exceljs/exceljs) has had no releas
 Install the tarball attached to a release. It's the complete package, including `dist/`:
 
 ```
-npm install https://github.com/HummingbirdHealthcare/exceljs/releases/download/v5.0.1/exceljs-5.0.1.tgz
+npm install https://github.com/HummingbirdHealthcare/exceljs/releases/download/v5.0.2/exceljs-5.0.2.tgz
 ```
 
-`github:HummingbirdHealthcare/exceljs#v5.0.1` also works in Node, but `dist/` isn't committed, so that install has no browser bundle and no `dist/es5`.
+`github:HummingbirdHealthcare/exceljs#v5.0.2` also works in Node, but `dist/` isn't committed, so that install has no browser bundle and no `dist/es5`.
 
 Requires Node 22.12 or later. Coming from upstream 4.4.0? Read "Behavior changes" in the v5.0.0 release notes. The main ones are the new default size limits on `load()` and the streaming reader.
 
