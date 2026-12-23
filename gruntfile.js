@@ -3,6 +3,8 @@
 const path = require('path');
 const convertSourceMap = require('convert-source-map');
 
+const browserifyBuiltins = require('browserify/lib/builtins');
+
 module.exports = function(grunt) {
   grunt.loadNpmTasks('grunt-babel');
   grunt.loadNpmTasks('grunt-browserify');
@@ -44,6 +46,12 @@ module.exports = function(grunt) {
           // enable source map for browserify
           debug: true,
           standalone: 'ExcelJS',
+          // Replace crypto-browserify, which would bundle elliptic, with the
+          // little that lib/utils/encryptor.js uses.
+          builtins: {
+            ...browserifyBuiltins,
+            crypto: require.resolve('./lib/utils/browser-crypto.js'),
+          },
         },
       },
       bare: {

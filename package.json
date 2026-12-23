@@ -118,6 +118,7 @@
     "chai-xml": "^0.4.1",
     "convert-source-map": "^2.0.0",
     "core-js": "^3.6.5",
+    "create-hash": "^1.2.0",
     "dirty-chai": "^2.0.1",
     "eslint": "^10.17.0",
     "eslint-plugin-import-x": "^4.20.4",
