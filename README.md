@@ -1,6 +1,8 @@
 # ExcelJS
 
-[![Build Status](https://github.com/exceljs/exceljs/actions/workflows/tests.yml/badge.svg?branch=master&event=push)](https://github.com/exceljs/exceljs/actions/workflows/tests.yml)
+[![Build Status](https://github.com/HummingbirdHealthcare/exceljs/actions/workflows/tests.yml/badge.svg?branch=main&event=push)](https://github.com/HummingbirdHealthcare/exceljs/actions/workflows/tests.yml)
+
+> **This is the Hummingbird Healthcare fork of exceljs:** upstream 4.4.0 plus security and data-loss fixes, from v5.0.0 on. It's in maintenance mode; see [MAINTAINING.md](MAINTAINING.md) for how to install it, how releases work and when the fork will be retired. Check the [releases](https://github.com/HummingbirdHealthcare/exceljs/releases) for behavior changes compared with upstream.
 
 Read, manipulate and write spreadsheet data and styles to XLSX and JSON.
 
@@ -13,8 +15,10 @@ Reverse engineered from Excel spreadsheet files as a project.
 # Installation
 
 ```shell
-npm install exceljs
+npm install https://github.com/HummingbirdHealthcare/exceljs/releases/download/v5.0.1/exceljs-5.0.1.tgz
 ```
+
+Use the tarball from the [latest release](https://github.com/HummingbirdHealthcare/exceljs/releases/latest). `npm install exceljs` installs upstream instead, which lacks this fork's fixes.
 
 # New Features!
 
