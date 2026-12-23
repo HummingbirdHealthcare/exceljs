@@ -4,7 +4,8 @@ name: Release
 # attaches exceljs-<version>.tgz to the tag's GitHub release, creating the
 # release if needed. dist/ isn't committed, so a github: install has no
 # browser bundle; the tarball is the complete package.
-# Run it by hand to rebuild the tarball for an existing tag.
+# Run it by hand for an existing tag to attach a missing tarball, or to
+# check that the build still reproduces the published one byte for byte.
 
 on:
   push:
@@ -92,7 +93,18 @@ jobs:
         run: |
           tgz="exceljs-${TAG#v}.tgz"
           if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" "$tgz" --clobber
+            # Apps pin the tarball by hash (package-lock, pnpm-lock, yarn.lock,
+            # bun.lock), so a published tarball must never change.
+            if gh release download "$TAG" --pattern "$tgz" --dir published 2> /dev/null; then
+              if cmp -s "$tgz" "published/$tgz"; then
+                echo "The published $tgz is identical to this build."
+              else
+                echo "::error::$TAG already has a different $tgz. Apps pin its hash, so it can't be replaced; release a new version instead."
+                exit 1
+              fi
+            else
+              gh release upload "$TAG" "$tgz"
+            fi
           else
             # Notes are written by hand afterwards (see MAINTAINING.md).
             gh release create "$TAG" "$tgz" --verify-tag --title "$TAG" \

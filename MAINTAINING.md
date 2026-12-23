@@ -35,7 +35,7 @@ Versions follow semver: a patch for fixes, a minor for new options or features, 
 3. The **Release** workflow checks that the tag matches `package.json`, then runs every suite and the production audit. It packs the package, installs the tarball into an empty project, and creates the GitHub release with `exceljs-X.Y.Z.tgz` attached.
 4. Write the release notes. Follow the earlier releases: what's new, Install, Behavior changes, Fixes, Tests. Then run `gh release edit vX.Y.Z --notes-file notes.md`.
 
-To rebuild the tarball for an existing tag, run the Release workflow by hand from the Actions tab, giving it the tag.
+Never replace a published tarball. Apps pin its hash in their lockfiles, so a changed file would break their installs; fix a bad release with a new version. The workflow refuses to overwrite one. Running it by hand for an existing tag (Actions tab, give it the tag) attaches the tarball if it's missing, or checks that the build still reproduces the published one byte for byte.
 
 ## Running the tests locally
 
