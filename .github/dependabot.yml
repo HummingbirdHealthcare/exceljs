@@ -8,7 +8,11 @@ updates:
     allow:
       - dependency-type: production
     open-pull-requests-limit: 5
+    assignees:
+      - todd-horst-hummingbird-healthcare
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    assignees:
+      - todd-horst-hummingbird-healthcare
