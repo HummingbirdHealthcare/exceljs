@@ -563,9 +563,8 @@ describe('WorkbookReader (stream)', () => {
         {sharedStrings: 'emit', maxCachedPartSize: 200000}
       );
       let count = 0;
-      for await (const event of reader.parse()) {
-        // the emitted shared strings are {index, text}
-        if (event.index !== undefined) count++;
+      for await (const {eventType} of reader.parse()) {
+        if (eventType === 'shared-strings') count++;
       }
       expect(count).to.be.above(20000);
     });
