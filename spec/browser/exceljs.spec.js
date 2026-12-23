@@ -120,4 +120,37 @@ describe('ExcelJS', () => {
       })
       .catch(unexpectedError(done));
   });
+
+  it('should protect a sheet with a password', done => {
+    const wb = new ExcelJS.Workbook();
+    const ws1 = wb.addWorksheet('one');
+    const ws2 = wb.addWorksheet('two');
+
+    Promise.all([
+      ws1.protect('secret', {spinCount: 1000}),
+      ws2.protect('secret', {spinCount: 1000}),
+    ])
+      .then(() => {
+        const p1 = ws1.sheetProtection;
+        const p2 = ws2.sheetProtection;
+        expect(p1.algorithmName).toEqual('SHA-512');
+        // a 16 byte salt and a 64 byte SHA-512 hash, in base64
+        expect(p1.saltValue.length).toEqual(24);
+        expect(p1.hashValue.length).toEqual(88);
+        // each sheet gets its own random salt, so its own hash
+        expect(p1.saltValue).not.toEqual(p2.saltValue);
+        expect(p1.hashValue).not.toEqual(p2.hashValue);
+        return wb.xlsx.writeBuffer();
+      })
+      .then(buffer => {
+        const wb2 = new ExcelJS.Workbook();
+        return wb2.xlsx.load(buffer).then(() => {
+          const loaded = wb2.getWorksheet('one').sheetProtection;
+          expect(loaded.hashValue).toEqual(ws1.sheetProtection.hashValue);
+          expect(loaded.saltValue).toEqual(ws1.sheetProtection.saltValue);
+          done();
+        });
+      })
+      .catch(unexpectedError(done));
+  });
 });
