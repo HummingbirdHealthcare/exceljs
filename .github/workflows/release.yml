@@ -1,0 +1,100 @@
+name: Release
+
+# Pushing a version tag (v5.0.2) builds, tests and packs that commit, then
+# attaches exceljs-<version>.tgz to the tag's GitHub release, creating the
+# release if needed. dist/ isn't committed, so a github: install has no
+# browser bundle; the tarball is the complete package.
+# Run it by hand to rebuild the tarball for an existing tag.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build, e.g. v5.0.1
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+
+jobs:
+  release:
+    name: Build and attach the package
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.x
+      - name: Check the tag matches package.json
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::Tag $TAG does not match package.json version $version"
+            exit 1
+          fi
+      - run: npm install --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run build
+      - run: npm run test:unit
+      - run: npm run test:integration
+      - run: npm run test:end-to-end
+      - run: npm run test:typescript
+      - name: Type-check index.d.ts
+        run: npx tsc --noEmit index.d.ts
+      - name: Browser specs
+        run: npm run test:jasmine
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+      - name: Production audit
+        run: npm audit --omit=dev --audit-level=moderate
+      - name: Pack
+        run: npm pack
+      - name: Install the tarball into an empty project and use it
+        run: |
+          tgz="$PWD/exceljs-${TAG#v}.tgz"
+          cd "$(mktemp -d)"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund "$tgz"
+          test -f node_modules/exceljs/dist/exceljs.min.js
+          test -d node_modules/exceljs/dist/es5
+          node -e "
+            const ExcelJS = require('exceljs');
+            const Bundle = require('exceljs/dist/exceljs.min.js');
+            (async () => {
+              const wb = new ExcelJS.Workbook();
+              wb.addWorksheet('s').getCell('A1').value = 'ok';
+              const back = new ExcelJS.Workbook();
+              await back.xlsx.load(await wb.xlsx.writeBuffer());
+              if (back.getWorksheet('s').getCell('A1').value !== 'ok') throw new Error('round trip');
+              const bwb = new Bundle.Workbook();
+              await bwb.addWorksheet('p').protect('pw', {spinCount: 10});
+              if (bwb.getWorksheet('p').sheetProtection.hashValue.length !== 88) throw new Error('bundle');
+              console.log('tarball works');
+            })().catch(e => { console.error(e); process.exit(1); });
+          "
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tgz="exceljs-${TAG#v}.tgz"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$tgz" --clobber
+          else
+            # Notes are written by hand afterwards (see MAINTAINING.md).
+            gh release create "$TAG" "$tgz" --verify-tag --title "$TAG" \
+              --notes "Release notes to follow."
+          fi
