@@ -2494,7 +2494,7 @@ const workbook = new ExcelJS.stream.xlsx.WorkbookReader('./file.xlsx', options);
 for await (const {eventType, value} of workbook.parse()) {
   switch (eventType) {
     case 'shared-strings':
-      // value is the shared string
+      // value is {index, text}: the shared string and its index
     case 'worksheet':
       // value is the worksheetReader
     case 'hyperlinks':
